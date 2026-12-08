@@ -81,6 +81,17 @@ jobs:
           {
             echo "CONFIG_${DEV}=y"
             printf '%s\n' \
+              CONFIG_PACKAGE_uhttpd=y \
+              CONFIG_PACKAGE_uhttpd-mod-ubus=y \
+              CONFIG_PACKAGE_uhttpd-mod-ucode=y \
+              CONFIG_PACKAGE_luci=y \
+              CONFIG_PACKAGE_luci-base=y \
+              CONFIG_PACKAGE_luci-compat=y \
+              CONFIG_PACKAGE_luci-mod-admin-full=y \
+              CONFIG_PACKAGE_luci-mod-dashboard=y \
+              CONFIG_PACKAGE_luci-theme-bootstrap=y \
+              CONFIG_PACKAGE_luci-i18n-base-zh-cn=y \
+              CONFIG_PACKAGE_luci-app-package-manager=y \
               CONFIG_PACKAGE_docker=y \
               CONFIG_PACKAGE_dockerd=y \
               CONFIG_PACKAGE_containerd=y \
@@ -110,6 +121,9 @@ jobs:
 
           echo "===== 校验 ====="
           grep -E "CONFIG_${DEV}=y" .config || { echo "错误: 设备符号被丢弃"; exit 1; }
+          grep -E "CONFIG_PACKAGE_uhttpd=y" .config || { echo "错误: uhttpd 缺失"; exit 1; }
+          grep -E "CONFIG_PACKAGE_luci=y" .config || { echo "错误: luci 缺失"; exit 1; }
+          grep -E "CONFIG_PACKAGE_luci-app-dockerman=y" .config || { echo "错误: dockerman 缺失"; exit 1; }
           grep -E "CONFIG_PACKAGE_docker=y" .config || { echo "错误: docker 缺失"; exit 1; }
           grep -E "CONFIG_PACKAGE_kmod-usb3=y" .config || { echo "错误: usb3 缺失"; exit 1; }
           echo "===== 校验通过 ====="
