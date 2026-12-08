@@ -1,9 +1,9 @@
-name: Build PonWrt XG-040G-MD + Docker
+name: Build PonWrt XG-040G-MD Docker
 
 on:
   workflow_dispatch:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - ".github/workflows/build.yml"
 
@@ -35,7 +35,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
-            gettext git libncurses-dev libssl-dev python3-distutils python3-setuptools \
+            gettext git libncurses-dev libssl-dev python3-setuptools \
             rsync swig unzip zlib1g-dev file wget ccache libelf-dev
 
       - name: Cache dl
@@ -66,53 +66,52 @@ jobs:
           echo "CONFIG_TARGET_airoha_an7581=y" >> .config
           make defconfig
 
-          # 从生成的符号表里自动找出 XG-040G-MD 的设备符号，优先选 UBI 版
           CANDS=$(grep -oE 'TARGET_airoha_an7581_DEVICE_[A-Za-z0-9_.-]*xg[-_]040g[-_]md[A-Za-z0-9_.-]*' tmp/.config-target.in | sort -u || true)
-          echo "候选设备符号:"; echo "$CANDS"
+          echo "候选设备符号:"
+          echo "$CANDS"
 
           DEV=$(echo "$CANDS" | grep -E 'ubi$' | head -1)
-          [ -z "$DEV" ] && DEV=$(echo "$CANDS" | head -1)
+          if [ -z "$DEV" ]; then DEV=$(echo "$CANDS" | head -1); fi
           if [ -z "$DEV" ]; then
-            echo "!! 没找到 XG-040G-MD 设备符号，检查上游是否改了设备名"
+            echo "错误: 没找到 XG-040G-MD 设备符号，上游可能改了设备名"
             exit 1
           fi
-          echo "选定: CONFIG_${DEV}=y"
+          echo "选定设备: CONFIG_${DEV}=y"
 
           {
             echo "CONFIG_${DEV}=y"
-            cat <<'EOF'
-CONFIG_PACKAGE_docker=y
-CONFIG_PACKAGE_dockerd=y
-CONFIG_PACKAGE_containerd=y
-CONFIG_PACKAGE_runc=y
-CONFIG_PACKAGE_luci-app-dockerman=y
-CONFIG_PACKAGE_luci-i18n-dockerman-zh-cn=y
-CONFIG_PACKAGE_kmod-usb-core=y
-CONFIG_PACKAGE_kmod-usb3=y
-CONFIG_PACKAGE_kmod-usb-storage=y
-CONFIG_PACKAGE_kmod-usb-storage-uas=y
-CONFIG_PACKAGE_kmod-fs-ext4=y
-CONFIG_PACKAGE_kmod-fs-vfat=y
-CONFIG_PACKAGE_kmod-nls-utf8=y
-CONFIG_PACKAGE_kmod-nls-cp437=y
-CONFIG_PACKAGE_block-mount=y
-CONFIG_PACKAGE_e2fsprogs=y
-CONFIG_PACKAGE_fdisk=y
-CONFIG_PACKAGE_kmod-br-netfilter=y
-CONFIG_PACKAGE_kmod-veth=y
-CONFIG_PACKAGE_kmod-tun=y
-CONFIG_PACKAGE_kmod-nf-nat=y
-CONFIG_PACKAGE_kmod-nf-conntrack=y
-CONFIG_CCACHE=y
-EOF
+            printf '%s\n' \
+              CONFIG_PACKAGE_docker=y \
+              CONFIG_PACKAGE_dockerd=y \
+              CONFIG_PACKAGE_containerd=y \
+              CONFIG_PACKAGE_runc=y \
+              CONFIG_PACKAGE_luci-app-dockerman=y \
+              CONFIG_PACKAGE_luci-i18n-dockerman-zh-cn=y \
+              CONFIG_PACKAGE_kmod-usb-core=y \
+              CONFIG_PACKAGE_kmod-usb3=y \
+              CONFIG_PACKAGE_kmod-usb-storage=y \
+              CONFIG_PACKAGE_kmod-usb-storage-uas=y \
+              CONFIG_PACKAGE_kmod-fs-ext4=y \
+              CONFIG_PACKAGE_kmod-fs-vfat=y \
+              CONFIG_PACKAGE_kmod-nls-utf8=y \
+              CONFIG_PACKAGE_kmod-nls-cp437=y \
+              CONFIG_PACKAGE_block-mount=y \
+              CONFIG_PACKAGE_e2fsprogs=y \
+              CONFIG_PACKAGE_fdisk=y \
+              CONFIG_PACKAGE_kmod-br-netfilter=y \
+              CONFIG_PACKAGE_kmod-veth=y \
+              CONFIG_PACKAGE_kmod-tun=y \
+              CONFIG_PACKAGE_kmod-nf-nat=y \
+              CONFIG_PACKAGE_kmod-nf-conntrack=y \
+              CONFIG_CCACHE=y
           } >> .config
 
           make defconfig
 
           echo "===== 校验 ====="
-          grep -E "CONFIG_${DEV}=y" .config || { echo "!! 设备符号被丢弃"; exit 1; }
-          grep -E "CONFIG_PACKAGE_(docker|dockerd|containerd|luci-app-dockerman)=y" .config || { echo "!! docker 包缺失"; exit 1; }
-          grep -E "CONFIG_PACKAGE_kmod-usb3=y" .config || { echo "!! USB3 缺失"; exit 1; }
+          grep -E "CONFIG_${DEV}=y" .config || { echo "错误: 设备符号被丢弃"; exit 1; }
+          grep -E "CONFIG_PACKAGE_docker=y" .config || { echo "错误: docker 缺失"; exit 1; }
+          grep -E "CONFIG_PACKAGE_kmod-usb3=y" .config || { echo "错误: usb3 缺失"; exit 1; }
           echo "===== 校验通过 ====="
 
       - name: Download sources
@@ -122,17 +121,14 @@ EOF
       - name: Build firmware
         working-directory: openwrt
         env:
-          CCACHE_DIR: ${{ github.workspace }}/.ccache
-        run: |
-          export CCACHE_DIR=$HOME/.ccache
-          make -j$(nproc) V=s || make -j1 V=s
+          CCACHE_DIR: /home/runner/.ccache
+        run: make -j$(nproc) V=s || make -j1 V=s
 
       - name: Collect artifacts
         working-directory: openwrt
         run: |
           mkdir -p ../out
-          find bin/targets/airoha/an7581 -maxdepth 1 -type f \
-            \( -name '*xg-040g*' -o -name 'sha256sums' \) -exec cp -v {} ../out/ \;
+          find bin/targets/airoha/an7581 -maxdepth 1 -type f \( -name '*xg-040g*' -o -name 'sha256sums' \) -exec cp -v {} ../out/ \;
           ls -lh ../out
 
       - name: Upload firmware
